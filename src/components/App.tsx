@@ -18,6 +18,23 @@ export const App = () => {
     useSimulator();
   const [userId, setUserId] = useState("");
   const [serviceId, setServiceId] = useState("");
+  const [groupId, setGroupId] = useState("");
+
+  const filteredUsers = groupId
+    ? config.users.filter((user) => user.groupIds.includes(groupId))
+    : config.users;
+
+  const handleGroupIdChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    const nextGroupId = event.currentTarget.value;
+    if (
+      nextGroupId &&
+      userId &&
+      !config.users.find((u) => u.id === userId)?.groupIds.includes(nextGroupId)
+    ) {
+      setUserId("");
+    }
+    setGroupId(nextGroupId);
+  };
 
   const result = userId && serviceId ? checkAccess(userId, serviceId) : null;
 
@@ -26,13 +43,26 @@ export const App = () => {
       <Stack gap="md">
         <Title order={1}>Симулятор политик доступа</Title>
         <NativeSelect
+          label="Группа"
+          data-testid="group-filter"
+          value={groupId}
+          onChange={handleGroupIdChange}
+          data={[
+            { value: "", label: "Все группы" },
+            ...config.groups.map((group) => ({
+              value: group.id,
+              label: group.name,
+            })),
+          ]}
+        />
+        <NativeSelect
           label="Сотрудник"
           data-testid="user-select"
           value={userId}
           onChange={(event) => setUserId(event.currentTarget.value)}
           data={[
             { value: "", label: "Не выбран" },
-            ...config.users.map((user) => ({ value: user.id, label: user.name })),
+            ...filteredUsers.map((user) => ({ value: user.id, label: user.name })),
           ]}
         />
         <NativeSelect

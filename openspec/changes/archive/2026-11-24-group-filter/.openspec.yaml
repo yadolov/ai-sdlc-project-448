@@ -1,0 +1,4 @@
+schema: spec-driven
+name: group-filter
+delta_specs:
+  - group-filter
