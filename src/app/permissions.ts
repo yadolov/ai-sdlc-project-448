@@ -12,10 +12,20 @@ const nextPermissionId = (config: Config): string => {
   return `p${number}`;
 };
 
-/** Выдаёт постоянное разрешение. Если такое уже есть, конфигурация не меняется. */
-export const addPermission = (config: Config, subject: Subject, serviceId: string): Config => {
+/** Выдаёт разрешение. Если уже есть разрешение с такими же интервалами — конфигурация не меняется. */
+export const addPermission = (
+  config: Config,
+  subject: Subject,
+  serviceId: string,
+  validFrom?: string,
+  validTo?: string,
+): Config => {
   const exists = config.permissions.some(
-    (permission) => sameSubject(permission.subject, subject) && permission.serviceId === serviceId,
+    (permission) =>
+      sameSubject(permission.subject, subject) &&
+      permission.serviceId === serviceId &&
+      permission.validFrom === validFrom &&
+      permission.validTo === validTo,
   );
   if (exists) {
     return config;
@@ -24,7 +34,7 @@ export const addPermission = (config: Config, subject: Subject, serviceId: strin
     ...config,
     permissions: [
       ...config.permissions,
-      { id: nextPermissionId(config), subject: { ...subject }, serviceId },
+      { id: nextPermissionId(config), subject: { ...subject }, serviceId, validFrom, validTo },
     ],
   };
 };

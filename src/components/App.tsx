@@ -19,6 +19,10 @@ export const App = () => {
   const [userId, setUserId] = useState("");
   const [serviceId, setServiceId] = useState("");
   const [groupId, setGroupId] = useState("");
+  const [evaluationTime, setEvaluationTime] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  });
 
   const filteredUsers = groupId
     ? config.users.filter((user) => user.groupIds.includes(groupId))
@@ -36,7 +40,7 @@ export const App = () => {
     setGroupId(nextGroupId);
   };
 
-  const result = userId && serviceId ? checkAccess(userId, serviceId) : null;
+  const result = userId && serviceId ? checkAccess(userId, serviceId, evaluationTime) : null;
 
   return (
     <Container size="sm" py="xl">
@@ -74,6 +78,13 @@ export const App = () => {
             { value: "", label: "Не выбран" },
             ...config.services.map((service) => ({ value: service.id, label: service.name })),
           ]}
+        />
+        <input
+          type="datetime-local"
+          data-testid="evaluation-time"
+          value={evaluationTime}
+          onChange={(event) => setEvaluationTime(event.currentTarget.value)}
+          aria-label="Время проверки"
         />
         <Paper withBorder p="md">
           <Text data-testid="access-result" fw={600}>

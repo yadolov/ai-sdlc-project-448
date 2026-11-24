@@ -1,5 +1,5 @@
 import { MantineProvider } from "@mantine/core";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { App } from "./App";
@@ -153,5 +153,76 @@ describe("экран расчёта доступа", () => {
 
     expect(screen.getByTestId("access-result")).toHaveTextContent("Доступа нет");
     expect(screen.queryByTestId("access-sources")).not.toBeInTheDocument();
+  });
+});
+
+describe("селектор даты проверки", () => {
+  const grantWithInterval = async (from: string, to: string) => {
+    const events = userEvent.setup();
+    await events.selectOptions(screen.getByTestId("permission-subject-select"), "Вера Лисицына");
+    await events.selectOptions(screen.getByTestId("permission-service-select"), "Учёт");
+    const fromInput = screen.getByTestId("permission-starts-at") as HTMLInputElement;
+    const toInput = screen.getByTestId("permission-expires-at") as HTMLInputElement;
+    fireEvent.change(fromInput, { target: { value: from } });
+    fireEvent.change(toInput, { target: { value: to } });
+    await events.click(screen.getByTestId("permission-add"));
+  };
+
+  const setCheckDate = async (value: string) => {
+    const input = screen.getByTestId("evaluation-time") as HTMLInputElement;
+    fireEvent.change(input, { target: { value } });
+  };
+
+  const pickAccess = async (user: string, service: string) => {
+    const events = userEvent.setup();
+    await events.selectOptions(screen.getByTestId("user-select"), user);
+    await events.selectOptions(screen.getByTestId("service-select"), service);
+  };
+
+  it("селектор даты отображается", () => {
+    renderApp();
+
+    expect(screen.getByTestId("evaluation-time")).toBeInTheDocument();
+  });
+
+  it("по умолчанию — сегодняшняя дата", () => {
+    renderApp();
+
+    const input = screen.getByTestId("evaluation-time") as HTMLInputElement;
+    const today = new Date();
+    const expected = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}T${String(today.getHours()).padStart(2, "0")}:${String(today.getMinutes()).padStart(2, "0")}`;
+    expect(input.value).toBe(expected);
+  });
+
+  it("при смене даты результат пересчитывается", async () => {
+    renderApp();
+    await grantWithInterval("2026-06-01T00:00", "2026-12-31T23:59");
+    await pickAccess("Вера Лисицына", "Учёт");
+
+    expect(screen.getByTestId("access-result")).toHaveTextContent("Доступ есть");
+
+    await setCheckDate("2026-09-15T00:00");
+    expect(screen.getByTestId("access-result")).toHaveTextContent("Доступ есть");
+
+    await setCheckDate("2027-01-15T00:00");
+    expect(screen.getByTestId("access-result")).toHaveTextContent("Доступа нет");
+  });
+
+  it("разрешение активно на дату проверки → доступ есть", async () => {
+    renderApp();
+    await grantWithInterval("2026-01-01T00:00", "2026-12-31T23:59");
+    await pickAccess("Вера Лисицына", "Учёт");
+
+    await setCheckDate("2026-06-15T00:00");
+    expect(screen.getByTestId("access-result")).toHaveTextContent("Доступ есть");
+  });
+
+  it("разрешение истекло к дате проверки → доступа нет", async () => {
+    renderApp();
+    await grantWithInterval("2026-01-01T00:00", "2026-06-30T23:59");
+    await pickAccess("Вера Лисицына", "Учёт");
+
+    await setCheckDate("2026-09-15T00:00");
+    expect(screen.getByTestId("access-result")).toHaveTextContent("Доступа нет");
   });
 });

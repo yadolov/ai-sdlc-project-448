@@ -6,7 +6,13 @@ export type Service = { id: string; name: string };
 
 export type Subject = { type: "user" | "group"; id: string };
 
-export type Permission = { id: string; subject: Subject; serviceId: string };
+export type Permission = {
+  id: string;
+  subject: Subject;
+  serviceId: string;
+  validFrom?: string;
+  validTo?: string;
+};
 
 export type Config = {
   users: User[];

@@ -96,10 +96,34 @@ const readPermission = (item: Json, where: string, errors: string[]): Permission
     errors.push(`${where}: тип субъекта должен быть user или group`);
     return null;
   }
+  const validFrom = item.validFrom;
+  const validTo = item.validTo;
+  const isoDateRe = /^\d{4}-\d{2}-\d{2}$/;
+  const isoDateTimeRe = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+  if (
+    validFrom !== undefined &&
+    (!isText(validFrom) || (!isoDateRe.test(validFrom) && !isoDateTimeRe.test(validFrom)))
+  ) {
+    errors.push(
+      `${where}: поле validFrom должно быть строкой в формате YYYY-MM-DD или YYYY-MM-DDTHH:MM`,
+    );
+    return null;
+  }
+  if (
+    validTo !== undefined &&
+    (!isText(validTo) || (!isoDateRe.test(validTo) && !isoDateTimeRe.test(validTo)))
+  ) {
+    errors.push(
+      `${where}: поле validTo должно быть строкой в формате YYYY-MM-DD или YYYY-MM-DDTHH:MM`,
+    );
+    return null;
+  }
   return {
     id: readText(item, "id", where, errors),
     subject: { type: subject.type, id: readText(subject, "id", `${where}.subject`, errors) },
     serviceId: readText(item, "serviceId", where, errors),
+    validFrom: isText(validFrom) ? validFrom : undefined,
+    validTo: isText(validTo) ? validTo : undefined,
   };
 };
 

@@ -38,6 +38,71 @@ describe("экспорт и импорт конфигурации", () => {
 
     expect(result).toEqual({ ok: true, config: seedConfig });
   });
+
+  it("валидный файл с интервалами импортируется", () => {
+    const result = parseWith((file) => {
+      file.permissions[0].validFrom = "2026-01-01";
+      file.permissions[0].validTo = "2026-12-31";
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      config: expect.objectContaining({
+        permissions: expect.arrayContaining([
+          expect.objectContaining({ validFrom: "2026-01-01", validTo: "2026-12-31" }),
+        ]),
+      }),
+    });
+  });
+
+  it("валидный файл без интервалов импортируется (старый формат)", () => {
+    const result = parseWith((file) => {
+      delete file.permissions[0].validFrom;
+      delete file.permissions[0].validTo;
+    });
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("неверный формат даты отвергается", () => {
+    const result = parseWith((file) => {
+      file.permissions[0].validFrom = "01-01-2026";
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      errors: expect.arrayContaining([expect.stringContaining("validFrom")]),
+    });
+  });
+
+  it("экспорт сохраняет интервалы", () => {
+    const configWithDates: typeof seedConfig = {
+      ...seedConfig,
+      permissions: [
+        ...seedConfig.permissions,
+        {
+          id: "p-dates",
+          subject: { type: "user" as const, id: "anna" },
+          serviceId: "mail",
+          validFrom: "2026-03-01",
+          validTo: "2026-06-30",
+        },
+      ],
+    };
+    const exported = JSON.parse(exportConfig(configWithDates));
+    const pDates = exported.permissions.find((p: Record<string, unknown>) => p.id === "p-dates");
+
+    expect(pDates.validFrom).toBe("2026-03-01");
+    expect(pDates.validTo).toBe("2026-06-30");
+  });
+
+  it("экспорт без интервалов — поля отсутствуют", () => {
+    const exported = JSON.parse(exportConfig(seedConfig));
+    const firstPerm = exported.permissions[0];
+
+    expect(firstPerm.validFrom).toBeUndefined();
+    expect(firstPerm.validTo).toBeUndefined();
+  });
 });
 
 describe("проверка файла импорта", () => {

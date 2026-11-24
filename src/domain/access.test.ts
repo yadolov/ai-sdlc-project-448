@@ -83,4 +83,223 @@ describe("calculateAccess", () => {
 
     expect(early).toEqual(late);
   });
+
+  it("даёт доступ: at внутри интервала", () => {
+    const configWithInterval: Config = {
+      ...config,
+      permissions: [
+        ...config.permissions,
+        {
+          id: "p-temp",
+          subject: { type: "user", id: "vera" },
+          serviceId: "ledger",
+          validFrom: "2026-01-01",
+          validTo: "2026-12-31",
+        },
+      ],
+    };
+    const result = calculateAccess(configWithInterval, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2026-06-15T12:00:00Z"),
+    });
+
+    expect(result.granted).toBe(true);
+    expect(result.sources).toEqual([{ kind: "direct", permissionId: "p-temp" }]);
+  });
+
+  it("не даёт доступ: at до validFrom", () => {
+    const configWithInterval: Config = {
+      ...config,
+      permissions: [
+        ...config.permissions,
+        {
+          id: "p-future",
+          subject: { type: "user", id: "vera" },
+          serviceId: "ledger",
+          validFrom: "2027-01-01",
+          validTo: "2027-12-31",
+        },
+      ],
+    };
+    const result = calculateAccess(configWithInterval, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2026-06-15T12:00:00Z"),
+    });
+
+    expect(result.granted).toBe(false);
+  });
+
+  it("не даёт доступ: at после validTo", () => {
+    const configWithInterval: Config = {
+      ...config,
+      permissions: [
+        ...config.permissions,
+        {
+          id: "p-expired",
+          subject: { type: "user", id: "vera" },
+          serviceId: "ledger",
+          validFrom: "2020-01-01",
+          validTo: "2020-12-31",
+        },
+      ],
+    };
+    const result = calculateAccess(configWithInterval, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2026-06-15T12:00:00Z"),
+    });
+
+    expect(result.granted).toBe(false);
+  });
+
+  it("даёт доступ: at === validFrom (граница включительна)", () => {
+    const configWithInterval: Config = {
+      ...config,
+      permissions: [
+        ...config.permissions,
+        {
+          id: "p-boundary",
+          subject: { type: "user", id: "vera" },
+          serviceId: "ledger",
+          validFrom: "2026-01-01",
+          validTo: "2026-12-31",
+        },
+      ],
+    };
+    const result = calculateAccess(configWithInterval, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2026-01-01T00:00:00Z"),
+    });
+
+    expect(result.granted).toBe(true);
+  });
+
+  it("даёт доступ: at === validTo (граница включительна)", () => {
+    const configWithInterval: Config = {
+      ...config,
+      permissions: [
+        ...config.permissions,
+        {
+          id: "p-boundary",
+          subject: { type: "user", id: "vera" },
+          serviceId: "ledger",
+          validFrom: "2026-01-01",
+          validTo: "2026-12-31",
+        },
+      ],
+    };
+    const result = calculateAccess(configWithInterval, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2026-12-31T23:59:59.999Z"),
+    });
+
+    expect(result.granted).toBe(true);
+  });
+
+  it("бессрочное разрешение активно всегда", () => {
+    const result = calculateAccess(config, {
+      userId: "boris",
+      serviceId: "ledger",
+      at: new Date("2020-01-01T00:00:00Z"),
+    });
+    const farFuture = calculateAccess(config, {
+      userId: "boris",
+      serviceId: "ledger",
+      at: new Date("2040-01-01T00:00:00Z"),
+    });
+
+    expect(result.granted).toBe(true);
+    expect(farFuture.granted).toBe(true);
+  });
+
+  it("только validFrom — нет верхней границы", () => {
+    const configWithFrom: Config = {
+      ...config,
+      permissions: [
+        ...config.permissions,
+        {
+          id: "p-from",
+          subject: { type: "user", id: "vera" },
+          serviceId: "ledger",
+          validFrom: "2026-01-01",
+        },
+      ],
+    };
+    const past = calculateAccess(configWithFrom, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2020-06-15T12:00:00Z"),
+    });
+    const future = calculateAccess(configWithFrom, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2040-06-15T12:00:00Z"),
+    });
+
+    expect(past.granted).toBe(false);
+    expect(future.granted).toBe(true);
+  });
+
+  it("только validTo — нет нижней границы", () => {
+    const configWithTo: Config = {
+      ...config,
+      permissions: [
+        ...config.permissions,
+        {
+          id: "p-to",
+          subject: { type: "user", id: "vera" },
+          serviceId: "ledger",
+          validTo: "2027-12-31",
+        },
+      ],
+    };
+    const past = calculateAccess(configWithTo, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2020-06-15T12:00:00Z"),
+    });
+    const future = calculateAccess(configWithTo, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2040-06-15T12:00:00Z"),
+    });
+
+    expect(past.granted).toBe(true);
+    expect(future.granted).toBe(false);
+  });
+
+  it("смешанные: бессрочное + интервальное — оба учитываются", () => {
+    const configMixed: Config = {
+      ...config,
+      permissions: [
+        ...config.permissions,
+        {
+          id: "p-temp",
+          subject: { type: "user", id: "anna" },
+          serviceId: "ledger",
+          validFrom: "2026-01-01",
+          validTo: "2026-12-31",
+        },
+      ],
+    };
+    const inside = calculateAccess(configMixed, {
+      userId: "anna",
+      serviceId: "ledger",
+      at: new Date("2026-06-15T12:00:00Z"),
+    });
+    const outside = calculateAccess(configMixed, {
+      userId: "anna",
+      serviceId: "ledger",
+      at: new Date("2027-06-15T12:00:00Z"),
+    });
+
+    // anna имеет бессрочное p2 (группа accounting) и интервальное p-temp
+    expect(inside.sources).toHaveLength(2);
+    expect(outside.sources).toHaveLength(1);
+    expect(outside.sources[0].permissionId).toBe("p2");
+  });
 });

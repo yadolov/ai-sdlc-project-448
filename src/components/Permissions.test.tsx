@@ -76,6 +76,73 @@ describe("редактирование разрешений", () => {
     expect(screen.queryByTestId("permission-item-p3")).not.toBeInTheDocument();
     expect(screen.getAllByTestId(/^permission-item-/)).toHaveLength(4);
   });
+
+  it("форма показывает два date-picker'а", () => {
+    renderApp();
+
+    expect(screen.getByTestId("permission-starts-at")).toBeInTheDocument();
+    expect(screen.getByTestId("permission-expires-at")).toBeInTheDocument();
+  });
+
+  it("валидация: нельзя выдать если validFrom > validTo", async () => {
+    renderApp();
+    const events = userEvent.setup();
+    await events.selectOptions(screen.getByTestId("permission-subject-select"), "Вера Лисицына");
+    await events.selectOptions(screen.getByTestId("permission-service-select"), "Учёт");
+    await events.type(screen.getByTestId("permission-starts-at"), "2026-12-31T23:59");
+    await events.type(screen.getByTestId("permission-expires-at"), "2026-01-01T00:00");
+
+    expect(screen.getByTestId("permission-add")).toBeDisabled();
+  });
+
+  it("выданное разрешение с интервалом отображает срок в списке", async () => {
+    renderApp();
+    const events = userEvent.setup();
+    await events.selectOptions(screen.getByTestId("permission-subject-select"), "Вера Лисицына");
+    await events.selectOptions(screen.getByTestId("permission-service-select"), "Учёт");
+    await events.type(screen.getByTestId("permission-starts-at"), "2026-06-01T00:00");
+    await events.type(screen.getByTestId("permission-expires-at"), "2026-12-31T23:59");
+    await events.click(screen.getByTestId("permission-add"));
+
+    const item = screen.getByTestId("permission-item-p6");
+    expect(item).toHaveTextContent("01.06.2026");
+    expect(item).toHaveTextContent("31.12.2026");
+  });
+
+  it("выданное разрешение без интервалов не показывает срок", async () => {
+    renderApp();
+    const events = userEvent.setup();
+    await events.selectOptions(screen.getByTestId("permission-subject-select"), "Вера Лисицына");
+    await events.selectOptions(screen.getByTestId("permission-service-select"), "Учёт");
+    await events.click(screen.getByTestId("permission-add"));
+
+    const item = screen.getByTestId("permission-item-p6");
+    expect(item).not.toHaveTextContent("06.06.2026");
+  });
+
+  it("выдача временного разрешения рядом с постоянным не сообщает «уже выдано»", async () => {
+    renderApp();
+    const events = userEvent.setup();
+    const initialCount = seedConfig.permissions.length;
+
+    // Сначала выдаём постоянное разрешение (без интервалов).
+    await events.selectOptions(screen.getByTestId("permission-subject-select"), "Вера Лисицына");
+    await events.selectOptions(screen.getByTestId("permission-service-select"), "Учёт");
+    await events.click(screen.getByTestId("permission-add"));
+
+    expect(screen.getByTestId("permission-message")).toHaveTextContent("Разрешение выдано");
+    expect(screen.getAllByTestId(/^permission-item-/)).toHaveLength(initialCount + 1);
+
+    // Теперь выдаём временное разрешение на тот же сервис тому же сотруднику.
+    await events.selectOptions(screen.getByTestId("permission-subject-select"), "Вера Лисицына");
+    await events.selectOptions(screen.getByTestId("permission-service-select"), "Учёт");
+    await events.type(screen.getByTestId("permission-starts-at"), "2026-06-01T00:00");
+    await events.type(screen.getByTestId("permission-expires-at"), "2026-12-31T23:59");
+    await events.click(screen.getByTestId("permission-add"));
+
+    expect(screen.getByTestId("permission-message")).toHaveTextContent("Разрешение выдано");
+    expect(screen.getAllByTestId(/^permission-item-/)).toHaveLength(initialCount + 2);
+  });
 });
 
 describe("импорт конфигурации", () => {

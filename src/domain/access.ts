@@ -20,10 +20,28 @@ export const calculateAccess = (config: Config, query: AccessQuery): AccessResul
     (permission) => permission.serviceId === query.serviceId,
   );
 
-  const direct: AccessSource[] = forService
+  const active = forService.filter((permission) => {
+    if (!permission.validFrom && !permission.validTo) return true;
+    const atDate = query.at;
+    const from = permission.validFrom
+      ? new Date(
+          `${permission.validFrom.includes("T") ? permission.validFrom : permission.validFrom + "T00:00:00.000Z"}`,
+        )
+      : null;
+    const to = permission.validTo
+      ? new Date(
+          `${permission.validTo.includes("T") ? permission.validTo : permission.validTo + "T23:59:59.999Z"}`,
+        )
+      : null;
+    if (from && atDate < from) return false;
+    if (to && atDate > to) return false;
+    return true;
+  });
+
+  const direct: AccessSource[] = active
     .filter(({ subject }) => subject.type === "user" && subject.id === query.userId)
     .map(({ id }) => ({ kind: "direct", permissionId: id }));
-  const viaGroups: AccessSource[] = forService
+  const viaGroups: AccessSource[] = active
     .filter(({ subject }) => subject.type === "group" && groupIds.includes(subject.id))
     .map(({ id, subject }) => ({ kind: "group", permissionId: id, groupId: subject.id }));
 

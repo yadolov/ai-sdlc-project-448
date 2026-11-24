@@ -14,8 +14,13 @@ export type ImportResult = { ok: true } | { ok: false; errors: string[] };
 
 export type Simulator = {
   config: Config;
-  checkAccess: (userId: string, serviceId: string) => AccessResult;
-  grantPermission: (subject: Subject, serviceId: string) => GrantResult;
+  checkAccess: (userId: string, serviceId: string, at?: string) => AccessResult;
+  grantPermission: (
+    subject: Subject,
+    serviceId: string,
+    validFrom?: string,
+    validTo?: string,
+  ) => GrantResult;
   revokePermission: (permissionId: string) => void;
   /** Текст файла экспорта для текущей конфигурации. */
   exportJson: () => string;
@@ -35,10 +40,14 @@ export const useSimulator = (): Simulator => {
 
   return {
     config,
-    checkAccess: (userId, serviceId) =>
-      calculateAccess(config, { userId, serviceId, at: new Date() }),
-    grantPermission: (subject, serviceId) => {
-      const next = addPermission(config, subject, serviceId);
+    checkAccess: (userId, serviceId, at) =>
+      calculateAccess(config, {
+        userId,
+        serviceId,
+        at: at ? new Date(at) : new Date(),
+      }),
+    grantPermission: (subject, serviceId, validFrom, validTo) => {
+      const next = addPermission(config, subject, serviceId, validFrom, validTo);
       if (next === config) {
         return "exists";
       }

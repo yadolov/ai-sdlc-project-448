@@ -4,7 +4,12 @@ import type { Config, GrantResult, Permission, Subject } from "../app";
 
 type Props = {
   config: Config;
-  onGrant: (subject: Subject, serviceId: string) => GrantResult;
+  onGrant: (
+    subject: Subject,
+    serviceId: string,
+    validFrom?: string,
+    validTo?: string,
+  ) => GrantResult;
   onRevoke: (permissionId: string) => void;
 };
 
@@ -18,7 +23,19 @@ const subjectName = (subject: Subject, config: Config): string => {
 
 const describePermission = (permission: Permission, config: Config): string => {
   const service = config.services.find(({ id }) => id === permission.serviceId);
-  return `${subjectName(permission.subject, config)}: ${service?.name ?? permission.serviceId}`;
+  const subjectText = subjectName(permission.subject, config);
+  const serviceText = service?.name ?? permission.serviceId;
+  let text = `${subjectText}: ${serviceText}`;
+  if (permission.validFrom || permission.validTo) {
+    const fmt = (iso: string | undefined) => {
+      if (!iso) return "?";
+      const datePart = iso.split("T")[0];
+      const [y, m, d] = datePart.split("-");
+      return `${d}.${m}.${y}`;
+    };
+    text += `\n${fmt(permission.validFrom)} – ${fmt(permission.validTo)}`;
+  }
+  return text;
 };
 
 const toSubject = (value: string): Subject | null => {
@@ -30,15 +47,21 @@ export const PermissionsPanel = ({ config, onGrant, onRevoke }: Props) => {
   const [subjectValue, setSubjectValue] = useState("");
   const [serviceId, setServiceId] = useState("");
   const [message, setMessage] = useState("");
+  const [validFrom, setValidFrom] = useState("");
+  const [validTo, setValidTo] = useState("");
 
   const subject = toSubject(subjectValue);
 
+  const validationOk = !validFrom || !validTo || new Date(validFrom) <= new Date(validTo);
+
   const grant = () => {
-    if (!subject || !serviceId) {
+    if (!subject || !serviceId || !validationOk) {
       return;
     }
     setMessage(
-      onGrant(subject, serviceId) === "exists" ? "Это разрешение уже выдано" : "Разрешение выдано",
+      onGrant(subject, serviceId, validFrom || undefined, validTo || undefined) === "exists"
+        ? "Это разрешение уже выдано"
+        : "Разрешение выдано",
     );
   };
 
@@ -90,7 +113,25 @@ export const PermissionsPanel = ({ config, onGrant, onRevoke }: Props) => {
               ...config.services.map((service) => ({ value: service.id, label: service.name })),
             ]}
           />
-          <Button data-testid="permission-add" disabled={!subject || !serviceId} onClick={grant}>
+          <input
+            type="datetime-local"
+            data-testid="permission-starts-at"
+            value={validFrom}
+            onChange={(event) => setValidFrom(event.currentTarget.value)}
+            aria-label="Начало"
+          />
+          <input
+            type="datetime-local"
+            data-testid="permission-expires-at"
+            value={validTo}
+            onChange={(event) => setValidTo(event.currentTarget.value)}
+            aria-label="Окончание"
+          />
+          <Button
+            data-testid="permission-add"
+            disabled={!subject || !serviceId || !validationOk}
+            onClick={grant}
+          >
             Выдать
           </Button>
         </Group>

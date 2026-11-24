@@ -39,6 +39,61 @@ describe("добавление разрешения", () => {
     const ids = second.permissions.map((permission) => permission.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
+
+  it("добавляет разрешение с обоими интервалами", () => {
+    const next = addPermission(
+      seedConfig,
+      { type: "user", id: "vera" },
+      "ledger",
+      "2026-01-01",
+      "2026-12-31",
+    );
+
+    const newPermission = next.permissions[next.permissions.length - 1];
+    expect(newPermission.validFrom).toBe("2026-01-01");
+    expect(newPermission.validTo).toBe("2026-12-31");
+    expect(accessOf(next, "vera", "ledger").granted).toBe(true);
+  });
+
+  it("добавляет разрешение с только validFrom", () => {
+    const next = addPermission(seedConfig, { type: "user", id: "vera" }, "ledger", "2026-06-01");
+
+    const newPermission = next.permissions[next.permissions.length - 1];
+    expect(newPermission.validFrom).toBe("2026-06-01");
+    expect(newPermission.validTo).toBeUndefined();
+  });
+
+  it("добавляет разрешение без интервалов (как раньше)", () => {
+    const next = addPermission(seedConfig, { type: "user", id: "vera" }, "ledger");
+
+    const newPermission = next.permissions[next.permissions.length - 1];
+    expect(newPermission.validFrom).toBeUndefined();
+    expect(newPermission.validTo).toBeUndefined();
+  });
+
+  it("интервалы сохраняются и влияют на accessOf", () => {
+    const next = addPermission(
+      seedConfig,
+      { type: "user", id: "vera" },
+      "ledger",
+      "2026-06-01",
+      "2026-06-30",
+    );
+
+    const inside = calculateAccess(next, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2026-06-15T12:00:00Z"),
+    });
+    const outside = calculateAccess(next, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2026-07-15T12:00:00Z"),
+    });
+
+    expect(inside.granted).toBe(true);
+    expect(outside.granted).toBe(false);
+  });
 });
 
 describe("отзыв разрешения", () => {
