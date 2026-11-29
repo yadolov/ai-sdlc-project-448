@@ -4,13 +4,14 @@ import type { Config, GrantResult, Permission, Subject } from "../app";
 
 type Props = {
   config: Config;
+  evaluationTime: string;
   onGrant: (
     subject: Subject,
     serviceId: string,
     validFrom?: string,
     validTo?: string,
   ) => GrantResult;
-  onRevoke: (permissionId: string) => void;
+  onRevoke: (permissionId: string, revokedAt: string) => void;
 };
 
 const subjectName = (subject: Subject, config: Config): string => {
@@ -35,6 +36,14 @@ const describePermission = (permission: Permission, config: Config): string => {
     };
     text += `\n${fmt(permission.validFrom)} – ${fmt(permission.validTo)}`;
   }
+  if (permission.revokedAt) {
+    const datePart = permission.revokedAt.split("T")[0];
+    const [y, m, d] = datePart.split("-");
+    const timePart = permission.revokedAt.includes("T")
+      ? permission.revokedAt.split("T")[1].slice(0, 5)
+      : "";
+    text += `\nОтозван: ${d}.${m}.${y}${timePart ? ` ${timePart}` : ""}`;
+  }
   return text;
 };
 
@@ -43,12 +52,13 @@ const toSubject = (value: string): Subject | null => {
   return (type === "user" || type === "group") && id ? { type, id } : null;
 };
 
-export const PermissionsPanel = ({ config, onGrant, onRevoke }: Props) => {
+export const PermissionsPanel = ({ config, evaluationTime, onGrant, onRevoke }: Props) => {
   const [subjectValue, setSubjectValue] = useState("");
   const [serviceId, setServiceId] = useState("");
   const [message, setMessage] = useState("");
   const [validFrom, setValidFrom] = useState("");
   const [validTo, setValidTo] = useState("");
+  const [revokeDate, setRevokeDate] = useState("");
 
   const subject = toSubject(subjectValue);
 
@@ -78,16 +88,44 @@ export const PermissionsPanel = ({ config, onGrant, onRevoke }: Props) => {
             data-testid={`permission-item-${permission.id}`}
           >
             <Text>{describePermission(permission, config)}</Text>
-            <Button
-              variant="default"
-              size="xs"
-              data-testid={`permission-remove-${permission.id}`}
-              onClick={() => onRevoke(permission.id)}
-            >
-              Отозвать
-            </Button>
+            <Group gap="xs">
+              {(permission.validFrom || permission.validTo) && !permission.revokedAt && (
+                <Button
+                  variant="default"
+                  size="xs"
+                  data-testid={`permission-revoke-${permission.id}`}
+                  onClick={() => {
+                    const target = revokeDate || evaluationTime;
+                    onRevoke(permission.id, target);
+                    setMessage("Разрешение отозвано");
+                  }}
+                >
+                  Отозвать
+                </Button>
+              )}
+              <Button
+                variant="default"
+                size="xs"
+                data-testid={`permission-remove-${permission.id}`}
+                onClick={() => onRevoke(permission.id, "")}
+              >
+                Удалить
+              </Button>
+            </Group>
           </Group>
         ))}
+        <Group gap="xs">
+          <Text size="xs" fw={500}>
+            Дата отзыва:
+          </Text>
+          <input
+            type="datetime-local"
+            data-testid="permission-revoked-at"
+            value={revokeDate}
+            onChange={(event) => setRevokeDate(event.currentTarget.value)}
+            aria-label="Дата отзыва"
+          />
+        </Group>
         <Group align="flex-end">
           <NativeSelect
             label="Кому выдать"

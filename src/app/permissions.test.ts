@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calculateAccess } from "../domain/access";
-import { addPermission, removePermission } from "./permissions";
+import { addPermission, removePermission, revokePermissionWithDate } from "./permissions";
 import { seedConfig } from "./seed";
 
 const accessOf = (config: typeof seedConfig, userId: string, serviceId: string) =>
@@ -119,5 +119,28 @@ describe("отзыв разрешения", () => {
 
   it("не меняет конфигурацию при неизвестном идентификаторе", () => {
     expect(removePermission(seedConfig, "missing")).toEqual(seedConfig);
+  });
+});
+
+describe("отзыв разрешения с датой", () => {
+  it("помечает revokedAt на указанное разрешение", () => {
+    const next = revokePermissionWithDate(seedConfig, "p1", "2026-03-01");
+
+    const revoked = next.permissions.find((p) => p.id === "p1");
+    expect(revoked?.revokedAt).toBe("2026-03-01");
+  });
+
+  it("не меняет другие разрешения", () => {
+    const next = revokePermissionWithDate(seedConfig, "p1", "2026-03-01");
+
+    expect(next.permissions.find((p) => p.id === "p2")?.revokedAt).toBeUndefined();
+    expect(next.permissions.find((p) => p.id === "p3")?.revokedAt).toBeUndefined();
+    expect(next.permissions.length).toBe(seedConfig.permissions.length);
+  });
+
+  it("no-op на неизвестный ID", () => {
+    const next = revokePermissionWithDate(seedConfig, "missing", "2026-03-01");
+
+    expect(next).toEqual(seedConfig);
   });
 });

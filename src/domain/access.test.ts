@@ -302,4 +302,168 @@ describe("calculateAccess", () => {
     expect(outside.sources).toHaveLength(1);
     expect(outside.sources[0].permissionId).toBe("p2");
   });
+
+  it("отзыв — доступ до даты есть, после — нет", () => {
+    const configWithRevoke: Config = {
+      ...config,
+      permissions: [
+        ...config.permissions,
+        {
+          id: "p-revoked",
+          subject: { type: "user", id: "vera" },
+          serviceId: "ledger",
+          validFrom: "2026-01-01",
+          validTo: "2026-12-31",
+          revokedAt: "2026-06-01T12:00",
+        },
+      ],
+    };
+    const beforeRevoke = calculateAccess(configWithRevoke, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2026-05-15T12:00:00Z"),
+    });
+    const onRevoke = calculateAccess(configWithRevoke, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2026-06-01T12:00:00.000Z"),
+    });
+
+    expect(beforeRevoke.granted).toBe(true);
+    expect(beforeRevoke.sources).toEqual([{ kind: "direct", permissionId: "p-revoked" }]);
+    expect(onRevoke.granted).toBe(false);
+  });
+
+  it("отзыв бессрочного разрешения — доступ до даты есть, после — нет", () => {
+    const configWithRevoke: Config = {
+      ...config,
+      permissions: [
+        ...config.permissions,
+        {
+          id: "p-revoked-forever",
+          subject: { type: "user", id: "vera" },
+          serviceId: "ledger",
+          revokedAt: "2026-03-01T09:00",
+        },
+      ],
+    };
+    const beforeRevoke = calculateAccess(configWithRevoke, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2026-02-15T12:00:00Z"),
+    });
+    const onRevoke = calculateAccess(configWithRevoke, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2026-03-01T09:00:00.000Z"),
+    });
+
+    expect(beforeRevoke.granted).toBe(true);
+    expect(onRevoke.granted).toBe(false);
+  });
+
+  it("revokedAt до validFrom — отзыв не отменяет интервал", () => {
+    const configWithRevoke: Config = {
+      ...config,
+      permissions: [
+        ...config.permissions,
+        {
+          id: "p-rev-before",
+          subject: { type: "user", id: "anna" },
+          serviceId: "ledger",
+          validFrom: "2026-06-01",
+          validTo: "2026-12-31",
+          revokedAt: "2026-04-01T15:30",
+        },
+      ],
+    };
+    const afterRevokedBeforeValidFrom = calculateAccess(configWithRevoke, {
+      userId: "anna",
+      serviceId: "ledger",
+      at: new Date("2026-05-15T12:00:00Z"),
+    });
+
+    // revokedAt до validFrom — отзыв не влияет, разрешение активно с validFrom
+    expect(afterRevokedBeforeValidFrom.granted).toBe(true);
+    expect(afterRevokedBeforeValidFrom.sources).toEqual([
+      { kind: "group", permissionId: "p2", groupId: "accounting" },
+    ]);
+  });
+
+  it("revokedAt после validTo — revokedAt игнорируется, так как разрешение уже истекло", () => {
+    const configWithRevoke: Config = {
+      ...config,
+      permissions: [
+        ...config.permissions,
+        {
+          id: "p-rev-after",
+          subject: { type: "user", id: "vera" },
+          serviceId: "ledger",
+          validFrom: "2026-01-01",
+          validTo: "2026-03-01",
+          revokedAt: "2026-06-01T18:00",
+        },
+      ],
+    };
+    const afterValidTo = calculateAccess(configWithRevoke, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2026-04-15T12:00:00Z"),
+    });
+
+    expect(afterValidTo.granted).toBe(false);
+  });
+
+  it("revokedAt имеет приоритет над validTo", () => {
+    const configWithRevoke: Config = {
+      ...config,
+      permissions: [
+        ...config.permissions,
+        {
+          id: "p-rev-priority",
+          subject: { type: "user", id: "vera" },
+          serviceId: "ledger",
+          validFrom: "2026-01-01",
+          validTo: "2026-12-31",
+          revokedAt: "2026-04-01T14:00",
+        },
+      ],
+    };
+    const afterRevoke = calculateAccess(configWithRevoke, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2026-06-15T12:00:00Z"),
+    });
+
+    // validTo ещё не истёк, но revokedAt блокирует
+    expect(afterRevoke.granted).toBe(false);
+  });
+
+  it("revokedAt формат datetime-local интерпретируется с точностью до минут", () => {
+    const configWithRevoke: Config = {
+      ...config,
+      permissions: [
+        ...config.permissions,
+        {
+          id: "p-format",
+          subject: { type: "user", id: "vera" },
+          serviceId: "ledger",
+          revokedAt: "2026-02-01T23:00",
+        },
+      ],
+    };
+    const beforeRevoke = calculateAccess(configWithRevoke, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2026-02-01T10:00:00.000Z"),
+    });
+    const onRevoke = calculateAccess(configWithRevoke, {
+      userId: "vera",
+      serviceId: "ledger",
+      at: new Date("2026-02-01T23:00:00.000Z"),
+    });
+
+    expect(beforeRevoke.granted).toBe(true);
+    expect(onRevoke.granted).toBe(false);
+  });
 });

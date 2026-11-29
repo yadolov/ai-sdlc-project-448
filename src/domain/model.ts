@@ -12,6 +12,7 @@ export type Permission = {
   serviceId: string;
   validFrom?: string;
   validTo?: string;
+  revokedAt?: string;
 };
 
 export type Config = {

@@ -3,7 +3,7 @@ import { calculateAccess } from "../domain/access";
 import type { AccessResult } from "../domain/access";
 import type { Config, Subject } from "../domain/model";
 import { exportConfig, parseConfigFile } from "./config-file";
-import { addPermission, removePermission } from "./permissions";
+import { addPermission, removePermission, revokePermissionWithDate } from "./permissions";
 import { loadConfig, saveConfig } from "./storage";
 
 export type { AccessResult, AccessSource } from "../domain/access";
@@ -21,7 +21,9 @@ export type Simulator = {
     validFrom?: string,
     validTo?: string,
   ) => GrantResult;
-  revokePermission: (permissionId: string) => void;
+  revokePermissionWithDate: (permissionId: string, revokedAt: string) => void;
+  /** Удалить разрешение навсегда (без даты отзыва). */
+  removePermission: (permissionId: string) => void;
   /** Текст файла экспорта для текущей конфигурации. */
   exportJson: () => string;
   /** Проверяет файл целиком. При ошибке конфигурация не меняется, при успехе заменяется и сохраняется. */
@@ -54,7 +56,9 @@ export const useSimulator = (): Simulator => {
       replace(next);
       return "granted";
     },
-    revokePermission: (permissionId) => replace(removePermission(config, permissionId)),
+    revokePermissionWithDate: (permissionId, revokedAt) =>
+      replace(revokePermissionWithDate(config, permissionId, revokedAt)),
+    removePermission: (permissionId) => replace(removePermission(config, permissionId)),
     exportJson: () => exportConfig(config),
     importJson: (text) => {
       const result = parseConfigFile(text);

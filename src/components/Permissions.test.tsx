@@ -1,5 +1,5 @@
 import { MantineProvider } from "@mantine/core";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { exportConfig } from "../app/config-file";
@@ -142,6 +142,87 @@ describe("редактирование разрешений", () => {
 
     expect(screen.getByTestId("permission-message")).toHaveTextContent("Разрешение выдано");
     expect(screen.getAllByTestId(/^permission-item-/)).toHaveLength(initialCount + 2);
+  });
+
+  it("кнопка permission-revoke-<id> есть для разрешения с интервалом", async () => {
+    renderApp();
+    const events = userEvent.setup();
+
+    // Выдаём разрешение с интервалом
+    await events.selectOptions(screen.getByTestId("permission-subject-select"), "Вера Лисицына");
+    await events.selectOptions(screen.getByTestId("permission-service-select"), "Учёт");
+    await events.type(screen.getByTestId("permission-starts-at"), "2026-06-01T00:00");
+    await events.type(screen.getByTestId("permission-expires-at"), "2026-12-31T23:59");
+    await events.click(screen.getByTestId("permission-add"));
+
+    // Кнопка отзыва присутствует
+    expect(screen.getByTestId("permission-revoke-p6")).toBeInTheDocument();
+  });
+
+  it("кнопка permission-revoke-<id> отсутствует для бессрочного разрешения", () => {
+    renderApp();
+
+    // p1 — бессрочное разрешение, кнопки отзыва нет
+    expect(screen.queryByTestId("permission-revoke-p1")).not.toBeInTheDocument();
+  });
+
+  it("кнопка permission-revoke-<id> отсутствует для отозванного разрешения", async () => {
+    renderApp();
+    const events = userEvent.setup();
+
+    // Выдаём разрешение с интервалом
+    await events.selectOptions(screen.getByTestId("permission-subject-select"), "Вера Лисицына");
+    await events.selectOptions(screen.getByTestId("permission-service-select"), "Учёт");
+    await events.type(screen.getByTestId("permission-starts-at"), "2026-06-01T00:00");
+    await events.type(screen.getByTestId("permission-expires-at"), "2026-12-31T23:59");
+    await events.click(screen.getByTestId("permission-add"));
+
+    // Отозываем его
+    await events.type(screen.getByTestId("permission-revoked-at"), "2026-07-01T10:30");
+    await events.click(screen.getByTestId("permission-revoke-p6"));
+
+    // Кнопка отзыва исчезает
+    expect(screen.queryByTestId("permission-revoke-p6")).not.toBeInTheDocument();
+  });
+
+  it("сообщение permission-message говорит «Разрешение отозвано» после нажатия кнопки отзыва", async () => {
+    renderApp();
+    const events = userEvent.setup();
+
+    // Выдаём разрешение с интервалом
+    await events.selectOptions(screen.getByTestId("permission-subject-select"), "Вера Лисицына");
+    await events.selectOptions(screen.getByTestId("permission-service-select"), "Учёт");
+    await events.type(screen.getByTestId("permission-starts-at"), "2026-06-01T00:00");
+    await events.type(screen.getByTestId("permission-expires-at"), "2026-12-31T23:59");
+    await events.click(screen.getByTestId("permission-add"));
+
+    // Отозываем без указания даты — используется evaluation-time
+    await events.click(screen.getByTestId("permission-revoke-p6"));
+
+    expect(screen.getByTestId("permission-message")).toHaveTextContent("Разрешение отозвано");
+  });
+
+  it("пустое поле permission-revoked-at использует evaluation-time как момент отзыва", async () => {
+    renderApp();
+    const events = userEvent.setup();
+
+    // Устанавливаем evaluation-time в будущее
+    const evalInput = screen.getByTestId("evaluation-time") as HTMLInputElement;
+    fireEvent.change(evalInput, { target: { value: "2026-08-15T14:00" } });
+
+    // Выдаём разрешение с интервалом
+    await events.selectOptions(screen.getByTestId("permission-subject-select"), "Вера Лисицына");
+    await events.selectOptions(screen.getByTestId("permission-service-select"), "Учёт");
+    await events.type(screen.getByTestId("permission-starts-at"), "2026-06-01T00:00");
+    await events.type(screen.getByTestId("permission-expires-at"), "2026-12-31T23:59");
+    await events.click(screen.getByTestId("permission-add"));
+
+    // Отозываем без указания даты — должно подставиться evaluation-time
+    await events.click(screen.getByTestId("permission-revoke-p6"));
+
+    // Разрешение помечено revokedAt = evaluation-time
+    const revokedItem = screen.getByTestId("permission-item-p6");
+    expect(revokedItem).toHaveTextContent("Отозван: 15.08.2026 14:00");
   });
 });
 

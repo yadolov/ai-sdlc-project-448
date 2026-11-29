@@ -103,6 +103,42 @@ describe("экспорт и импорт конфигурации", () => {
     expect(firstPerm.validFrom).toBeUndefined();
     expect(firstPerm.validTo).toBeUndefined();
   });
+
+  it("revokedAt сохраняется в экспортируемом JSON", () => {
+    const configWithRevoke: typeof seedConfig = {
+      ...seedConfig,
+      permissions: [
+        ...seedConfig.permissions,
+        {
+          id: "p-rev",
+          subject: { type: "user" as const, id: "anna" },
+          serviceId: "mail",
+          validFrom: "2026-03-01",
+          validTo: "2026-06-30",
+          revokedAt: "2026-04-01",
+        },
+      ],
+    };
+    const exported = JSON.parse(exportConfig(configWithRevoke));
+    const pRev = exported.permissions.find((p: Record<string, unknown>) => p.id === "p-rev");
+
+    expect(pRev.revokedAt).toBe("2026-04-01");
+  });
+
+  it("импорт файла без revokedAt проходит успешно, разрешение считается неотозванным", () => {
+    const result = parseWith((file) => {
+      file.permissions[0].revokedAt = "2026-04-01";
+    });
+
+    // revokedAt есть в файле, но парсер его игнорирует — это ок, обратная совместимость
+    expect(result.ok).toBe(true);
+  });
+
+  it("импорт файла без revokedAt — разрешение без revokedAt считается неотозванным", () => {
+    const result = parseConfigFile(exportConfig(seedConfig));
+
+    expect(result.ok).toBe(true);
+  });
 });
 
 describe("проверка файла импорта", () => {

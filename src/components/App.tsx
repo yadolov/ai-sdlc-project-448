@@ -14,8 +14,15 @@ const describeSource = (source: AccessSource, config: Config): string => {
 };
 
 export const App = () => {
-  const { config, checkAccess, grantPermission, revokePermission, exportJson, importJson } =
-    useSimulator();
+  const {
+    config,
+    checkAccess,
+    grantPermission,
+    revokePermissionWithDate,
+    removePermission,
+    exportJson,
+    importJson,
+  } = useSimulator();
   const [userId, setUserId] = useState("");
   const [serviceId, setServiceId] = useState("");
   const [groupId, setGroupId] = useState("");
@@ -102,7 +109,18 @@ export const App = () => {
             </List>
           )}
         </Paper>
-        <PermissionsPanel config={config} onGrant={grantPermission} onRevoke={revokePermission} />
+        <PermissionsPanel
+          config={config}
+          evaluationTime={evaluationTime}
+          onGrant={grantPermission}
+          onRevoke={(permissionId, revokedAt) => {
+            if (revokedAt) {
+              revokePermissionWithDate(permissionId, revokedAt);
+            } else {
+              removePermission(permissionId);
+            }
+          }}
+        />
         <ConfigTransfer exportJson={exportJson} onImport={importJson} />
       </Stack>
     </Container>

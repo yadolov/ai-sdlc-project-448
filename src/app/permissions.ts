@@ -44,3 +44,17 @@ export const removePermission = (config: Config, permissionId: string): Config =
   ...config,
   permissions: config.permissions.filter(({ id }) => id !== permissionId),
 });
+
+/** Помечает разрешение как отозванное с указанной даты. Возвращает новую конфигурацию. */
+export const revokePermissionWithDate = (
+  config: Config,
+  permissionId: string,
+  revokedAt: string,
+): Config => ({
+  ...config,
+  permissions: config.permissions.map((permission) =>
+    permission.id === permissionId
+      ? { ...permission, revokedAt: revokedAt || undefined }
+      : permission,
+  ),
+});

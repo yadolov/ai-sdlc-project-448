@@ -21,8 +21,26 @@ export const calculateAccess = (config: Config, query: AccessQuery): AccessResul
   );
 
   const active = forService.filter((permission) => {
-    if (!permission.validFrom && !permission.validTo) return true;
     const atDate = query.at;
+
+    // Отзыв имеет абсолютный приоритет: если дата расчёта >= revokedAt, разрешение не учитывается.
+    // revokedAt действует только после validFrom (отзыв не может отменить начало действия).
+    if (permission.revokedAt) {
+      const revokedDate = new Date(
+        permission.revokedAt.includes("T")
+          ? permission.revokedAt
+          : `${permission.revokedAt}T00:00:00.000Z`,
+      );
+      const from = permission.validFrom ? new Date(`${permission.validFrom}T00:00:00.000Z`) : null;
+      // revokedAt считается после начала действия разрешения
+      if (from && revokedDate < from) {
+        // Отзыв до начала действия — не влияет
+      } else if (atDate >= revokedDate) {
+        return false;
+      }
+    }
+
+    if (!permission.validFrom && !permission.validTo) return true;
     const from = permission.validFrom
       ? new Date(
           `${permission.validFrom.includes("T") ? permission.validFrom : permission.validFrom + "T00:00:00.000Z"}`,
