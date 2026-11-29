@@ -6,7 +6,14 @@ import { exportConfig, parseConfigFile } from "./config-file";
 import { addPermission, removePermission, revokePermissionWithDate } from "./permissions";
 import { loadConfig, saveConfig } from "./storage";
 
-export type { AccessResult, AccessSource } from "../domain/access";
+export type {
+  AccessResult,
+  AccessSource,
+  PermissionStatus,
+  PermissionStatusEntry,
+  PermissionStatusQuery,
+} from "../domain/access";
+export { listPermissionStatuses } from "../domain/access";
 export type { Config, Group, Permission, Service, Subject, User } from "../domain/model";
 
 export type GrantResult = "granted" | "exists";
