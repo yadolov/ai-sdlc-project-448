@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CONFIG_VERSION, exportConfig, parseConfigFile } from "./config-file";
 import { seedConfig } from "./seed";
+import { calculateAccess, listPermissionStatuses } from "../domain/access";
 
 const parseWith = (change: (file: Record<string, any>) => void) => {
   const file = JSON.parse(exportConfig(seedConfig));
@@ -139,6 +140,95 @@ describe("экспорт и импорт конфигурации", () => {
 
     expect(result.ok).toBe(true);
   });
+
+  it("читает revokedAt из файла и передаёт в Permission", () => {
+    const result = parseWith((file) => {
+      file.permissions[0].revokedAt = "2025-06-01";
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      config: expect.objectContaining({
+        permissions: expect.arrayContaining([expect.objectContaining({ revokedAt: "2025-06-01" })]),
+      }),
+    });
+  });
+
+  it("принимает revokedAt без validFrom и validTo", () => {
+    const file = JSON.parse(
+      exportConfig({
+        users: [{ id: "u1", name: "User", groupIds: [] }],
+        groups: [],
+        services: [{ id: "s1", name: "Service" }],
+        permissions: [
+          {
+            id: "p1",
+            subject: { type: "user" as const, id: "u1" },
+            serviceId: "s1",
+            revokedAt: "2025-03-01",
+          },
+        ],
+      }),
+    );
+    const result = parseConfigFile(JSON.stringify(file));
+
+    expect(result).toEqual({
+      ok: true,
+      config: expect.objectContaining({
+        permissions: expect.arrayContaining([expect.objectContaining({ revokedAt: "2025-03-01" })]),
+      }),
+    });
+  });
+
+  it("отвергает невалидный формат revokedAt", () => {
+    const result = parseWith((file) => {
+      file.permissions[0].revokedAt = "01.06.2025";
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      errors: expect.arrayContaining([expect.stringContaining("revokedAt")]),
+    });
+  });
+
+  it("импорт файла с revokedAt → calculateAccess возвращает неактивное разрешение со статусом revoked", () => {
+    const configWithRevoke = {
+      users: [{ id: "alice", name: "Alice", groupIds: [] }],
+      groups: [],
+      services: [{ id: "vault", name: "Vault" }],
+      permissions: [
+        {
+          id: "p1",
+          subject: { type: "user", id: "alice" },
+          serviceId: "vault",
+          revokedAt: "2025-06-01",
+        },
+      ],
+    };
+    const json = JSON.stringify({ version: CONFIG_VERSION, ...configWithRevoke });
+    const parseResult = parseConfigFile(json);
+
+    if (!parseResult.ok) {
+      throw new Error(`Parse failed: ${parseResult.errors.join(", ")}`);
+    }
+
+    const accessResult = calculateAccess(parseResult.config, {
+      userId: "alice",
+      serviceId: "vault",
+      at: new Date("2025-06-01T00:00:00.000Z"),
+    });
+
+    expect(accessResult.granted).toBe(false);
+    expect(accessResult.sources).toHaveLength(0);
+
+    const statuses = listPermissionStatuses(parseResult.config, {
+      userId: "alice",
+      serviceId: "vault",
+      at: new Date("2025-06-01T00:00:00.000Z"),
+    });
+
+    expect(statuses).toEqual([{ permissionId: "p1", subjectType: "user", status: "revoked" }]);
+  });
 });
 
 describe("проверка файла импорта", () => {
@@ -226,5 +316,31 @@ describe("проверка файла импорта", () => {
     });
 
     expect(errorsOf(result)).toHaveLength(2);
+  });
+
+  it("отвергает два разрешения с одинаковым subject+serviceId", () => {
+    const result = parseWith((file) => {
+      file.permissions.push({
+        ...file.permissions[0],
+        id: "p-dup",
+      });
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      errors: expect.arrayContaining([expect.stringContaining("дубликат разрешения")]),
+    });
+  });
+
+  it("принимает разрешения с одинаковым subject, но разными serviceId", () => {
+    const result = parseWith((file) => {
+      file.permissions.push({
+        id: "p-dup-subject",
+        subject: { type: "user", id: "anna" },
+        serviceId: "mail",
+      });
+    });
+
+    expect(result.ok).toBe(true);
   });
 });

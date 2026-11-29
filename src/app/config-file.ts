@@ -98,6 +98,7 @@ const readPermission = (item: Json, where: string, errors: string[]): Permission
   }
   const validFrom = item.validFrom;
   const validTo = item.validTo;
+  const revokedAt = item.revokedAt;
   const isoDateRe = /^\d{4}-\d{2}-\d{2}$/;
   const isoDateTimeRe = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
   if (
@@ -118,12 +119,17 @@ const readPermission = (item: Json, where: string, errors: string[]): Permission
     );
     return null;
   }
+  if (revokedAt !== undefined && (!isText(revokedAt) || !isoDateRe.test(revokedAt))) {
+    errors.push(`${where}: поле revokedAt должно быть строкой в формате YYYY-MM-DD`);
+    return null;
+  }
   return {
     id: readText(item, "id", where, errors),
     subject: { type: subject.type, id: readText(subject, "id", `${where}.subject`, errors) },
     serviceId: readText(item, "serviceId", where, errors),
     validFrom: isText(validFrom) ? validFrom : undefined,
     validTo: isText(validTo) ? validTo : undefined,
+    revokedAt: isText(revokedAt) ? revokedAt : undefined,
   };
 };
 
@@ -153,6 +159,25 @@ const checkReferences = (config: Config, source: Json, errors: string[]): void =
     }
     if (!services.has(permission.serviceId)) {
       errors.push(`${where}: нет сервиса «${permission.serviceId}»`);
+    }
+  }
+};
+
+const checkDuplicates = (config: Config, source: Json, errors: string[]): void => {
+  const seen = new Map<string, number>();
+  const position = <T extends { id: string }>(key: string, item: T): number =>
+    (source[key] as Json[]).findIndex((candidate) => candidate.id === item.id);
+
+  for (const permission of config.permissions) {
+    const key = `${permission.subject.type}/${permission.subject.id}/${permission.serviceId}`;
+    const pos = position("permissions", permission);
+    const firstIndex = seen.get(key);
+    if (firstIndex !== undefined) {
+      errors.push(
+        `permissions[${pos}]: дубликат разрешения для субъекта ${permission.subject.type}/${permission.subject.id} и сервиса ${permission.serviceId}`,
+      );
+    } else {
+      seen.set(key, pos);
     }
   }
 };
@@ -189,6 +214,7 @@ export const parseConfigFile = (text: string): ParseResult => {
   if (errors.length > 0) {
     return { ok: false, errors };
   }
+  checkDuplicates(config, root, errors);
   checkReferences(config, root, errors);
   return errors.length > 0 ? { ok: false, errors } : { ok: true, config };
 };
