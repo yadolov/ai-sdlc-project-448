@@ -49,12 +49,16 @@ const explainSource = (
 export const App = () => {
   const {
     config,
+    pendingConfig,
+    diff,
     checkAccess,
     grantPermission,
     revokePermissionWithDate,
     removePermission,
     exportJson,
     importJson,
+    confirmImport,
+    cancelImport,
   } = useSimulator();
   const [userId, setUserId] = useState("");
   const [serviceId, setServiceId] = useState("");
@@ -210,7 +214,14 @@ export const App = () => {
             }
           }}
         />
-        <ConfigTransfer exportJson={exportJson} onImport={importJson} />
+        <ConfigTransfer
+          exportJson={exportJson}
+          onImport={importJson}
+          pendingConfig={pendingConfig}
+          onConfirm={confirmImport}
+          onCancel={cancelImport}
+          diff={diff}
+        />
       </Stack>
     </Container>
   );

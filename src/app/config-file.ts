@@ -14,6 +14,13 @@ import type { Config, Group, Permission, Service, User } from "../domain/model";
 
 export const CONFIG_VERSION = 1;
 
+export type DiffResult = {
+  added: string[];
+  removed: string[];
+  changed: string[];
+  kept: string[];
+};
+
 export type ParseResult = { ok: true; config: Config } | { ok: false; errors: string[] };
 
 type Json = Record<string, unknown>;
@@ -218,3 +225,47 @@ export const parseConfigFile = (text: string): ParseResult => {
   checkReferences(config, root, errors);
   return errors.length > 0 ? { ok: false, errors } : { ok: true, config };
 };
+
+/** Вычисляет различия между двумя конфигурациями по разрешениям. */
+export const computeDiff = (current: Config, target: Config): DiffResult => {
+  const currentMap = new Map(current.permissions.map((p) => [p.id, p]));
+  const targetMap = new Map(target.permissions.map((p) => [p.id, p]));
+
+  const added: string[] = [];
+  const removed: string[] = [];
+  const changed: string[] = [];
+  const kept: string[] = [];
+
+  // Добавленные, изменённые и сохранённые отзывы
+  for (const [id, targetPerm] of targetMap) {
+    const currentPerm = currentMap.get(id);
+    if (!currentPerm) {
+      added.push(id);
+    } else {
+      // kept: отозвано в текущей, нет отзыва в файле — это различие
+      if (currentPerm.revokedAt && !targetPerm.revokedAt) {
+        kept.push(id);
+      } else if (!permissionsEqual(currentPerm, targetPerm)) {
+        changed.push(id);
+      }
+      // если равны — не добавляем никуда (нет различия)
+    }
+  }
+
+  // Удалённые
+  for (const id of currentMap.keys()) {
+    if (!targetMap.has(id)) {
+      removed.push(id);
+    }
+  }
+
+  return { added, removed, changed, kept };
+};
+
+const permissionsEqual = (a: Permission, b: Permission): boolean =>
+  a.subject.type === b.subject.type &&
+  a.subject.id === b.subject.id &&
+  a.serviceId === b.serviceId &&
+  a.validFrom === b.validFrom &&
+  a.validTo === b.validTo &&
+  a.revokedAt === b.revokedAt;

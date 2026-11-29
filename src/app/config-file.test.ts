@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONFIG_VERSION, exportConfig, parseConfigFile } from "./config-file";
+import { CONFIG_VERSION, exportConfig, parseConfigFile, computeDiff } from "./config-file";
 import { seedConfig } from "./seed";
 import { calculateAccess, listPermissionStatuses } from "../domain/access";
 
@@ -342,5 +342,111 @@ describe("проверка файла импорта", () => {
     });
 
     expect(result.ok).toBe(true);
+  });
+});
+
+describe("computeDiff", () => {
+  it("возвращает пустые списки для идентичных конфигураций", () => {
+    const diff = computeDiff(seedConfig, seedConfig);
+
+    expect(diff).toEqual({ added: [], removed: [], changed: [], kept: [] });
+  });
+
+  it("классифицирует добавленное разрешение", () => {
+    const target = {
+      ...seedConfig,
+      permissions: [
+        ...seedConfig.permissions,
+        {
+          id: "p-new",
+          subject: { type: "user" as const, id: "anna" },
+          serviceId: "mail",
+        },
+      ],
+    };
+
+    const diff = computeDiff(seedConfig, target);
+
+    expect(diff.added).toEqual(["p-new"]);
+    expect(diff.removed).toEqual([]);
+    expect(diff.changed).toEqual([]);
+    expect(diff.kept).toEqual([]);
+  });
+
+  it("классифицирует удалённое разрешение", () => {
+    const target = {
+      ...seedConfig,
+      permissions: seedConfig.permissions.filter((p) => p.id !== "p1"),
+    };
+
+    const diff = computeDiff(seedConfig, target);
+
+    expect(diff.removed).toEqual(["p1"]);
+    expect(diff.added).toEqual([]);
+    expect(diff.changed).toEqual([]);
+    expect(diff.kept).toEqual([]);
+  });
+
+  it("классифицирует изменённое разрешение", () => {
+    const target = {
+      ...seedConfig,
+      permissions: seedConfig.permissions.map((p) =>
+        p.id === "p1" ? { ...p, serviceId: "mail" } : p,
+      ),
+    };
+
+    const diff = computeDiff(seedConfig, target);
+
+    expect(diff.changed).toEqual(["p1"]);
+    expect(diff.added).toEqual([]);
+    expect(diff.removed).toEqual([]);
+    expect(diff.kept).toEqual([]);
+  });
+
+  it("классифицирует сохранённый отзыв как kept", () => {
+    const currentWithRevoke = {
+      ...seedConfig,
+      permissions: seedConfig.permissions.map((p) =>
+        p.id === "p1" ? { ...p, revokedAt: "2025-06-01" } : p,
+      ),
+    };
+
+    const diff = computeDiff(currentWithRevoke, seedConfig);
+
+    expect(diff.kept).toEqual(["p1"]);
+    expect(diff.added).toEqual([]);
+    expect(diff.removed).toEqual([]);
+    expect(diff.changed).toEqual([]);
+  });
+
+  it("отозванное разрешение, отсутствующее в файле, не kept — удаляется", () => {
+    const currentWithRevoke = {
+      ...seedConfig,
+      permissions: seedConfig.permissions.map((p) =>
+        p.id === "p1" ? { ...p, revokedAt: "2025-06-01" } : p,
+      ),
+    };
+
+    const targetWithoutP1 = {
+      ...seedConfig,
+      permissions: seedConfig.permissions.filter((p) => p.id !== "p1"),
+    };
+
+    const diff = computeDiff(currentWithRevoke, targetWithoutP1);
+
+    expect(diff.removed).toEqual(["p1"]);
+    expect(diff.kept).not.toContain("p1");
+  });
+
+  it("удалённое разрешение, присутствующее в файле, не kept — добавляется", () => {
+    const currentWithoutP1 = {
+      ...seedConfig,
+      permissions: seedConfig.permissions.filter((p) => p.id !== "p1"),
+    };
+
+    const diff = computeDiff(currentWithoutP1, seedConfig);
+
+    expect(diff.added).toEqual(["p1"]);
+    expect(diff.kept).not.toContain("p1");
   });
 });

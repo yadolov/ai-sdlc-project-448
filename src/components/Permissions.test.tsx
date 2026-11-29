@@ -233,8 +233,15 @@ describe("импорт конфигурации", () => {
   };
 
   it("заменяет конфигурацию целиком и сохраняет её в браузере", async () => {
+    const user = userEvent.setup();
     renderApp();
     await upload(exportConfig(imported));
+
+    // Сначала показывается предпросмотр
+    expect(screen.getByTestId("import-preview")).toBeInTheDocument();
+
+    // Подтверждаем импорт
+    await user.click(screen.getByTestId("import-confirm"));
     await screen.findByTestId("import-status");
 
     const items = screen.getAllByTestId(/^permission-item-/);
@@ -257,13 +264,18 @@ describe("импорт конфигурации", () => {
   });
 
   it("после ошибки следующий корректный файл принимается и сообщение об ошибке уходит", async () => {
+    const user = userEvent.setup();
     renderApp();
     await upload("{oops");
     await screen.findByTestId("import-error");
     await upload(exportConfig(imported));
 
-    await screen.findByTestId("import-status");
     expect(screen.queryByTestId("import-error")).not.toBeInTheDocument();
+    expect(screen.getByTestId("import-preview")).toBeInTheDocument();
+
+    // Подтверждаем
+    await user.click(screen.getByTestId("import-confirm"));
+    await screen.findByTestId("import-status");
   });
 });
 

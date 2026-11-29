@@ -1,7 +1,7 @@
 import { MantineProvider } from "@mantine/core";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App";
 
 const renderApp = () =>
@@ -438,5 +438,302 @@ describe("access-explanation", () => {
     const p2 = screen.getByTestId("explanation-item-p2");
     expect(p2).toHaveAttribute("data-status", "active");
     expect(p2).toHaveTextContent("действует");
+  });
+});
+
+describe("предпросмотр импорта", () => {
+  const createFile = (config: Record<string, unknown>): File =>
+    new File([JSON.stringify(config, null, 2)], "config.json", { type: "application/json" });
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("до подтверждения access-result возвращает текущую конфигурацию", async () => {
+    renderApp();
+
+    await pick("Анна Белова", "Учёт");
+    expect(screen.getByTestId("access-result")).toHaveTextContent("Доступ есть");
+
+    const file = createFile({
+      version: 1,
+      users: [{ id: "u1", name: "Новый", groupIds: [] }],
+      groups: [],
+      services: [{ id: "s1", name: "Сервис" }],
+      permissions: [],
+    });
+
+    await act(async () => {
+      const input = screen.getByTestId("import-input") as HTMLInputElement;
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+
+    expect(screen.getByTestId("access-result")).toHaveTextContent("Доступ есть");
+  });
+
+  it("до подтверждения экспорт равен исходному", async () => {
+    renderApp();
+
+    const exportLink = screen.getByTestId("export-link") as HTMLAnchorElement;
+    const originalHref = exportLink.href;
+
+    const file = createFile({
+      version: 1,
+      users: [],
+      groups: [],
+      services: [],
+      permissions: [],
+    });
+
+    await act(async () => {
+      const input = screen.getByTestId("import-input") as HTMLInputElement;
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+
+    const exportLinkAfter = screen.getByTestId("export-link") as HTMLAnchorElement;
+    expect(exportLinkAfter.href).toBe(originalHref);
+  });
+
+  it("до подтверждения localStorage не изменён", async () => {
+    renderApp();
+
+    const beforeKeys = new Set(Object.keys(localStorage));
+    const beforeValue = localStorage.getItem("access-policy-simulator:config");
+
+    const file = createFile({
+      version: 1,
+      users: [],
+      groups: [],
+      services: [],
+      permissions: [],
+    });
+
+    await act(async () => {
+      const input = screen.getByTestId("import-input") as HTMLInputElement;
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+
+    const afterKeys = new Set(Object.keys(localStorage));
+    const afterValue = localStorage.getItem("access-policy-simulator:config");
+    expect(afterKeys).toEqual(beforeKeys);
+    expect(afterValue).toBe(beforeValue);
+  });
+
+  it("сохранение отзыва после подтверждения", async () => {
+    const user = userEvent.setup();
+    renderApp();
+
+    // Выдаём разрешение с интервалом, чтобы появилась кнопка отзыва
+    await user.selectOptions(screen.getByTestId("permission-subject-select"), "Анна Белова");
+    await user.selectOptions(screen.getByTestId("permission-service-select"), "Почта");
+    const fromInput = screen.getByTestId("permission-starts-at") as HTMLInputElement;
+    const toInput = screen.getByTestId("permission-expires-at") as HTMLInputElement;
+    fireEvent.change(fromInput, { target: { value: "2026-01-01T00:00" } });
+    fireEvent.change(toInput, { target: { value: "2026-12-31T23:59" } });
+    await user.click(screen.getByTestId("permission-add"));
+
+    // p6 — новое разрешение с интервалом
+    // p1 — существующее разрешение без интервала (без кнопки отзыва)
+    // Отзываем p6 — нужно ввести дату отзыва
+    const revokeDateInput = screen.getByTestId("permission-revoked-at") as HTMLInputElement;
+    fireEvent.change(revokeDateInput, { target: { value: "2026-07-01T10:00" } });
+    await user.click(screen.getByTestId("permission-revoke-p6"));
+
+    // Импортируем файл где p6 есть, но без revokedAt
+    const file = createFile({
+      version: 1,
+      users: [
+        { id: "anna", name: "Анна Белова", groupIds: ["accounting"] },
+        { id: "boris", name: "Борис Каримов", groupIds: ["support"] },
+        { id: "vera", name: "Вера Лисицына", groupIds: ["development"] },
+      ],
+      groups: [
+        { id: "accounting", name: "Бухгалтерия" },
+        { id: "support", name: "Поддержка" },
+        { id: "development", name: "Разработка" },
+      ],
+      services: [
+        { id: "ledger", name: "Учёт" },
+        { id: "repository", name: "Репозиторий" },
+        { id: "mail", name: "Почта" },
+      ],
+      permissions: [
+        { id: "p1", subject: { type: "user", id: "anna" }, serviceId: "ledger" },
+        { id: "p2", subject: { type: "group", id: "accounting" }, serviceId: "ledger" },
+        { id: "p3", subject: { type: "user", id: "boris" }, serviceId: "repository" },
+        { id: "p4", subject: { type: "group", id: "development" }, serviceId: "repository" },
+        { id: "p5", subject: { type: "group", id: "support" }, serviceId: "mail" },
+        { id: "p6", subject: { type: "user", id: "anna" }, serviceId: "mail" },
+      ],
+    });
+
+    await act(async () => {
+      const input = screen.getByTestId("import-input") as HTMLInputElement;
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+
+    // Проверяем что предпросмотр показан
+    expect(screen.getByTestId("import-preview")).toBeInTheDocument();
+
+    // p6 — kept (отозвано в текущей, есть в файле без revokedAt)
+    expect(screen.getByTestId("import-preview-kept-p6")).toBeInTheDocument();
+
+    // Подтверждаем
+    await user.click(screen.getByTestId("import-confirm"));
+    await screen.findByTestId("import-status");
+
+    // localStorage содержит p6 с revokedAt
+    const saved = localStorage.getItem("access-policy-simulator:config");
+    expect(saved).not.toBeNull();
+    const parsed = JSON.parse(saved!);
+    const perm6 = parsed.permissions.find((p: Record<string, unknown>) => p.id === "p6");
+    expect(perm6.revokedAt).toBeDefined();
+  });
+
+  it("предпросмотр не обновляется при изменении конфигурации", async () => {
+    const user = userEvent.setup();
+    renderApp();
+
+    // Загружаем файл с новым разрешением — все сущности должны быть в файле
+    const file = createFile({
+      version: 1,
+      users: [{ id: "anna", name: "Анна Белова", groupIds: ["accounting"] }],
+      groups: [{ id: "accounting", name: "Бухгалтерия" }],
+      services: [
+        { id: "ledger", name: "Учёт" },
+        { id: "mail", name: "Почта" },
+      ],
+      permissions: [
+        { id: "p1", subject: { type: "user", id: "anna" }, serviceId: "ledger" },
+        { id: "p-new", subject: { type: "user", id: "anna" }, serviceId: "mail" },
+      ],
+    });
+
+    await act(async () => {
+      const input = screen.getByTestId("import-input") as HTMLInputElement;
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+
+    // Есть строка добавленного p-new
+    expect(screen.getByTestId("import-preview-added-p-new")).toBeInTheDocument();
+
+    // Меняем конфигурацию — выдаём новое разрешение через панель
+    await user.selectOptions(screen.getByTestId("permission-subject-select"), "Анна Белова");
+    await user.selectOptions(screen.getByTestId("permission-service-select"), "Почта");
+    await user.click(screen.getByTestId("permission-add"));
+
+    // Предпросмотр не изменился — p-new всё ещё добавлено (не выдано)
+    expect(screen.getByTestId("import-preview-added-p-new")).toBeInTheDocument();
+  });
+
+  it("отмена закрывает предпросмотр без изменений", async () => {
+    const user = userEvent.setup();
+    renderApp();
+
+    const beforeKeys = new Set(Object.keys(localStorage));
+    const beforeValue = localStorage.getItem("access-policy-simulator:config");
+
+    const file = createFile({
+      version: 1,
+      users: [],
+      groups: [],
+      services: [],
+      permissions: [],
+    });
+
+    await act(async () => {
+      const input = screen.getByTestId("import-input") as HTMLInputElement;
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+
+    expect(screen.getByTestId("import-preview")).toBeInTheDocument();
+
+    await user.click(screen.getByTestId("import-cancel"));
+
+    expect(screen.queryByTestId("import-preview")).not.toBeInTheDocument();
+
+    const afterKeys = new Set(Object.keys(localStorage));
+    const afterValue = localStorage.getItem("access-policy-simulator:config");
+    expect(afterKeys).toEqual(beforeKeys);
+    expect(afterValue).toBe(beforeValue);
+  });
+
+  it("предпросмотр скрыт после перезагрузки страницы", async () => {
+    const { unmount } = render(
+      <MantineProvider>
+        <App />
+      </MantineProvider>,
+    );
+
+    const file = createFile({
+      version: 1,
+      users: [],
+      groups: [],
+      services: [],
+      permissions: [],
+    });
+
+    await act(async () => {
+      const input = screen.getByTestId("import-input") as HTMLInputElement;
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+
+    expect(screen.getByTestId("import-preview")).toBeInTheDocument();
+
+    // Перезагрузка — React размонтирует компонент, state сбрасывается
+    unmount();
+
+    // После размонтирования preview отсутствует
+    expect(screen.queryByTestId("import-preview")).not.toBeInTheDocument();
+  });
+
+  it("различия пользователей/групп/сервисов не показываются", async () => {
+    renderApp();
+
+    // Файл с точно такими же разрешениями (те же id, subject, serviceId),
+    // но с другими именами пользователей/групп/сервисов.
+    // Различия в метаданных не влияют на diff разрешений.
+    const file = createFile({
+      version: 1,
+      users: [
+        { id: "anna", name: "Анна Р", groupIds: ["accounting"] },
+        { id: "boris", name: "Борис К", groupIds: ["support"] },
+        { id: "vera", name: "Вера Л", groupIds: ["development"] },
+      ],
+      groups: [
+        { id: "accounting", name: "Б" },
+        { id: "development", name: "Р" },
+        { id: "support", name: "П" },
+      ],
+      services: [
+        { id: "ledger", name: "У" },
+        { id: "repository", name: "Реп" },
+        { id: "mail", name: "П" },
+      ],
+      permissions: [
+        { id: "p1", subject: { type: "user", id: "anna" }, serviceId: "ledger" },
+        { id: "p2", subject: { type: "group", id: "accounting" }, serviceId: "ledger" },
+        { id: "p3", subject: { type: "user", id: "boris" }, serviceId: "repository" },
+        { id: "p4", subject: { type: "group", id: "development" }, serviceId: "repository" },
+        { id: "p5", subject: { type: "group", id: "support" }, serviceId: "mail" },
+      ],
+    });
+
+    await act(async () => {
+      const input = screen.getByTestId("import-input") as HTMLInputElement;
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+
+    // Предпросмотр должен показаться
+    expect(screen.getByTestId("import-preview")).toBeInTheDocument();
+
+    // Различий в разрешениях нет — показывается empty
+    expect(screen.getByTestId("import-preview-empty")).toBeInTheDocument();
+
+    // Нет строк о разрешениях
+    expect(screen.queryByTestId(/^import-preview-added-/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(/^import-preview-removed-/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(/^import-preview-changed-/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(/^import-preview-kept-/)).not.toBeInTheDocument();
   });
 });
