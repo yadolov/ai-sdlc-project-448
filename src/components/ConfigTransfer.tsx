@@ -22,6 +22,7 @@ export const ConfigTransfer = ({
 }: Props) => {
   const [errors, setErrors] = useState<string[]>([]);
   const [imported, setImported] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
 
   const handleFile = async (file: File | undefined) => {
     if (!file) {
@@ -30,6 +31,16 @@ export const ConfigTransfer = ({
     const result = onImport(await file.text());
     setImported(result.ok);
     setErrors(result.ok ? [] : result.errors);
+  };
+
+  const handleConfirm = () => {
+    setConfirmed(true);
+    onConfirm();
+  };
+
+  const handleCancel = () => {
+    setConfirmed(false);
+    onCancel();
   };
 
   return (
@@ -59,7 +70,7 @@ export const ConfigTransfer = ({
             }}
           />
         </Group>
-        {imported && !pendingConfig && (
+        {imported && !pendingConfig && confirmed && (
           <Text data-testid="import-status">Конфигурация заменена</Text>
         )}
         {errors.length > 0 && (
@@ -106,10 +117,10 @@ export const ConfigTransfer = ({
                 </Text>
               ))}
               <Group>
-                <Button data-testid="import-confirm" onClick={onConfirm}>
+                <Button data-testid="import-confirm" onClick={handleConfirm}>
                   Подтвердить
                 </Button>
-                <Button data-testid="import-cancel" variant="default" onClick={onCancel}>
+                <Button data-testid="import-cancel" variant="default" onClick={handleCancel}>
                   Отмена
                 </Button>
               </Group>

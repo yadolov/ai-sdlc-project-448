@@ -244,4 +244,133 @@ describe("ConfigTransfer", () => {
     expect(screen.queryByTestId(/^import-preview-changed-/)).not.toBeInTheDocument();
     expect(screen.queryByTestId(/^import-preview-kept-/)).not.toBeInTheDocument();
   });
+
+  describe("статус импорта", () => {
+    it("не показывает import-status при начальной загрузке", () => {
+      renderComponent();
+
+      expect(screen.queryByTestId("import-status")).not.toBeInTheDocument();
+    });
+
+    it("не показывает import-status после отмены", async () => {
+      const user = userEvent.setup();
+      const onImport = vi.fn<(text: string) => ImportResult>((text: string) => {
+        const parsed = JSON.parse(text);
+        return { ok: true, config: parsed };
+      });
+      const onCancel = vi.fn<() => void>();
+      let pending: Config | null = seedConfig;
+
+      const { rerender } = render(
+        <MantineProvider>
+          <ConfigTransfer
+            exportJson={() => exportConfig(seedConfig)}
+            onImport={onImport}
+            pendingConfig={pending}
+            onConfirm={() => {}}
+            onCancel={() => {
+              onCancel();
+              pending = null;
+            }}
+            diff={{ added: [], removed: [], changed: [], kept: [] }}
+          />
+        </MantineProvider>,
+      );
+
+      const file = createFile({
+        version: 1,
+        users: [],
+        groups: [],
+        services: [],
+        permissions: [],
+      });
+
+      await act(async () => {
+        fireEvent.change(screen.getByTestId("import-input"), {
+          target: { files: [file] },
+        });
+      });
+
+      expect(screen.getByTestId("import-preview")).toBeInTheDocument();
+
+      await user.click(screen.getByTestId("import-cancel"));
+
+      rerender(
+        <MantineProvider>
+          <ConfigTransfer
+            exportJson={() => exportConfig(seedConfig)}
+            onImport={onImport}
+            pendingConfig={pending}
+            onConfirm={() => {}}
+            onCancel={onCancel}
+            diff={{ added: [], removed: [], changed: [], kept: [] }}
+          />
+        </MantineProvider>,
+      );
+
+      expect(screen.queryByTestId("import-preview")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("import-status")).not.toBeInTheDocument();
+    });
+
+    it("показывает import-status после подтверждения", async () => {
+      const user = userEvent.setup();
+      const onImport = vi.fn<(text: string) => ImportResult>((text: string) => {
+        const parsed = JSON.parse(text);
+        return { ok: true, config: parsed };
+      });
+      const onConfirm = vi.fn<() => void>();
+      let pending: Config | null = seedConfig;
+
+      const { rerender } = render(
+        <MantineProvider>
+          <ConfigTransfer
+            exportJson={() => exportConfig(seedConfig)}
+            onImport={onImport}
+            pendingConfig={pending}
+            onConfirm={() => {
+              onConfirm();
+              pending = null;
+            }}
+            onCancel={() => {}}
+            diff={{ added: [], removed: [], changed: [], kept: [] }}
+          />
+        </MantineProvider>,
+      );
+
+      const file = createFile({
+        version: 1,
+        users: [],
+        groups: [],
+        services: [],
+        permissions: [],
+      });
+
+      await act(async () => {
+        fireEvent.change(screen.getByTestId("import-input"), {
+          target: { files: [file] },
+        });
+      });
+
+      expect(screen.getByTestId("import-preview")).toBeInTheDocument();
+
+      await user.click(screen.getByTestId("import-confirm"));
+
+      rerender(
+        <MantineProvider>
+          <ConfigTransfer
+            exportJson={() => exportConfig(seedConfig)}
+            onImport={onImport}
+            pendingConfig={pending}
+            onConfirm={onConfirm}
+            onCancel={() => {}}
+            diff={{ added: [], removed: [], changed: [], kept: [] }}
+          />
+        </MantineProvider>,
+      );
+
+      expect(screen.queryByTestId("import-preview")).not.toBeInTheDocument();
+      expect(screen.getByTestId("import-status")).toBeInTheDocument();
+      expect(screen.getByTestId("import-status")).toHaveTextContent("Конфигурация заменена");
+    });
+  });
 });
