@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ConfigTransfer } from "./ConfigTransfer";
 import { seedConfig } from "../app/seed";
 import { exportConfig } from "../app/config-file";
+import type { Config } from "../domain/model";
 import type { ImportResult } from "../app";
 
 const renderComponent = (props: Partial<React.ComponentProps<typeof ConfigTransfer>> = {}) =>
@@ -51,7 +52,7 @@ describe("ConfigTransfer", () => {
 
   it("скрывает предпросмотр после подтверждения через пропсы", async () => {
     const user = userEvent.setup();
-    let pending = seedConfig;
+    let pending: Config | null = seedConfig;
     const onConfirm = vi.fn<() => void>(() => {
       pending = null;
     });
@@ -101,7 +102,7 @@ describe("ConfigTransfer", () => {
 
   it("скрывает предпросмотр после отмены через пропсы", async () => {
     const user = userEvent.setup();
-    let pending = seedConfig;
+    let pending: Config | null = seedConfig;
     const onCancel = vi.fn<() => void>(() => {
       pending = null;
     });

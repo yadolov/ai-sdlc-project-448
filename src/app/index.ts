@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { calculateAccess } from "../domain/access";
 import type { AccessResult } from "../domain/access";
 import type { Config, Subject } from "../domain/model";
+import type { DiffResult } from "./config-file";
 import { computeDiff, exportConfig, parseConfigFile } from "./config-file";
 import { addPermission, removePermission, revokePermissionWithDate } from "./permissions";
 import { loadConfig, saveConfig } from "./storage";
