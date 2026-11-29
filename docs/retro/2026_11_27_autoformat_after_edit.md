@@ -13,4 +13,4 @@
 
 ## Файлы
 
-`AGENTS.md`.
+- `AGENTS.md`
